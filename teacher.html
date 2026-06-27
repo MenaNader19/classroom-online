@@ -1,0 +1,795 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>ClassStream — Teaching</title>
+    <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
+    <script src="agora-rtm-sdk-1.5.1.js"></script>
+    <style>
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+        :root {
+            --bg: #07090f;
+            --surface: #0f1117;
+            --surface2: #161922;
+            --border: #1e2130;
+            --accent: #4f6ef7;
+            --accent2: #9b6ef7;
+            --green: #22c55e;
+            --text: #e8eaf2;
+            --muted: #5a6480;
+            --danger: #ef4444;
+            --amber: #f59e0b;
+        }
+
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'DM Sans', sans-serif;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        /* ── Header ── */
+        header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 12px 20px;
+            background: rgba(255,255,255,0.025);
+            border-bottom: 1px solid var(--border);
+            backdrop-filter: blur(8px);
+            flex-shrink: 0;
+            gap: 12px;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-family: 'Syne', sans-serif;
+            font-weight: 800;
+            font-size: 16px;
+            white-space: nowrap;
+        }
+
+        .brand span { color: var(--accent2); }
+
+        .session-info {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 5px 12px;
+            background: rgba(255,255,255,0.04);
+            border: 1px solid var(--border);
+            border-radius: 20px;
+            font-size: 13px;
+            color: var(--muted);
+            max-width: 280px;
+            overflow: hidden;
+        }
+
+        .session-info strong {
+            color: var(--text);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .dot {
+            width: 7px; height: 7px; border-radius: 50%;
+            background: var(--green);
+            box-shadow: 0 0 6px var(--green);
+            animation: pulse 2s ease-in-out infinite;
+            flex-shrink: 0;
+        }
+
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+
+        .header-right {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-shrink: 0;
+        }
+
+        .student-count {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 5px 12px;
+            background: rgba(79,110,247,0.1);
+            border: 1px solid rgba(79,110,247,0.2);
+            border-radius: 20px;
+            font-size: 13px;
+            color: var(--accent);
+            font-weight: 500;
+        }
+
+        .hand-count {
+            display: none;
+            align-items: center;
+            gap: 6px;
+            padding: 5px 12px;
+            background: rgba(245,158,11,0.1);
+            border: 1px solid rgba(245,158,11,0.2);
+            border-radius: 20px;
+            font-size: 13px;
+            color: var(--amber);
+            font-weight: 500;
+            cursor: pointer;
+        }
+
+        .hand-count.visible { display: flex; }
+
+        /* ── Layout ── */
+        .layout {
+            flex: 1;
+            display: flex;
+            overflow: hidden;
+        }
+
+        /* ── Main video area ── */
+        .main-area {
+            flex: 1;
+            position: relative;
+            background: #050709;
+        }
+
+        #local-video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .local-label {
+            position: absolute;
+            top: 16px;
+            left: 16px;
+            background: rgba(0,0,0,0.6);
+            backdrop-filter: blur(6px);
+            padding: 5px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 500;
+            color: rgba(255,255,255,0.85);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .teacher-badge {
+            display: inline-block;
+            padding: 2px 8px;
+            background: linear-gradient(135deg, var(--accent), var(--accent2));
+            border-radius: 10px;
+            font-size: 10px;
+            font-weight: 700;
+            color: #fff;
+            letter-spacing: 0.05em;
+        }
+
+        /* Share link overlay */
+        #share-overlay {
+            position: absolute;
+            bottom: 100px;
+            left: 50%;
+            transform: translateX(-50%);
+            text-align: center;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 12px;
+            pointer-events: none;
+        }
+
+        #share-overlay.hidden { display: none; }
+
+        .waiting-ring {
+            width: 52px; height: 52px;
+            border: 2px solid var(--border);
+            border-top-color: var(--accent);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        .waiting-text {
+            font-family: 'Syne', sans-serif;
+            font-size: 20px;
+            font-weight: 700;
+        }
+
+        .waiting-sub { font-size: 14px; color: var(--muted); }
+
+        .share-btn {
+            margin-top: 4px;
+            padding: 11px 22px;
+            background: rgba(79,110,247,0.15);
+            border: 1px solid rgba(79,110,247,0.3);
+            border-radius: 12px;
+            font-size: 14px;
+            color: var(--accent);
+            cursor: pointer;
+            pointer-events: all;
+            transition: background 0.2s;
+            font-weight: 500;
+        }
+
+        .share-btn:hover { background: rgba(79,110,247,0.25); }
+
+        /* ── Side panel ── */
+        .side-panel {
+            width: 260px;
+            flex-shrink: 0;
+            background: var(--surface);
+            border-left: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .side-header {
+            padding: 16px 18px 12px;
+            border-bottom: 1px solid var(--border);
+            font-family: 'Syne', sans-serif;
+            font-size: 13px;
+            font-weight: 700;
+            color: var(--muted);
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+        }
+
+        #student-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 10px 12px;
+        }
+
+        #student-list::-webkit-scrollbar { width: 4px; }
+        #student-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+        .student-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 10px;
+            border-radius: 10px;
+            margin-bottom: 4px;
+            transition: background 0.15s;
+        }
+
+        .student-item:hover { background: rgba(255,255,255,0.04); }
+
+        .student-avatar {
+            width: 34px; height: 34px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, var(--accent), var(--accent2));
+            display: flex; align-items: center; justify-content: center;
+            font-size: 14px;
+            font-weight: 700;
+            flex-shrink: 0;
+        }
+
+        .student-name {
+            flex: 1;
+            font-size: 14px;
+            font-weight: 500;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .hand-icon {
+            font-size: 16px;
+            display: none;
+            animation: wave 0.8s ease-in-out infinite alternate;
+        }
+
+        .hand-icon.raised { display: block; }
+
+        @keyframes wave {
+            from { transform: rotate(-15deg); }
+            to   { transform: rotate(15deg); }
+        }
+
+        .empty-list {
+            text-align: center;
+            padding: 40px 20px;
+            color: var(--muted);
+            font-size: 14px;
+            line-height: 1.6;
+        }
+
+        /* Share link box */
+        .link-box {
+            padding: 14px;
+            border-top: 1px solid var(--border);
+        }
+
+        .link-label {
+            font-size: 11px;
+            color: var(--muted);
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            margin-bottom: 8px;
+        }
+
+        .link-row {
+            display: flex;
+            gap: 8px;
+        }
+
+        .link-input {
+            flex: 1;
+            background: rgba(255,255,255,0.04);
+            border: 1px solid var(--border);
+            border-radius: 9px;
+            padding: 9px 12px;
+            font-size: 12px;
+            color: var(--muted);
+            outline: none;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .copy-btn {
+            padding: 9px 14px;
+            background: var(--accent);
+            border: none;
+            border-radius: 9px;
+            color: #fff;
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: opacity 0.2s;
+            white-space: nowrap;
+        }
+
+        .copy-btn:hover { opacity: 0.85; }
+
+        /* ── Controls ── */
+        #controls {
+            position: absolute;
+            bottom: 24px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 12px 22px;
+            background: rgba(10,10,18,0.85);
+            backdrop-filter: blur(16px);
+            border: 1px solid var(--border);
+            border-radius: 60px;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.6);
+        }
+
+        .ctrl-btn {
+            width: 50px; height: 50px;
+            border: none;
+            border-radius: 50%;
+            cursor: pointer;
+            font-size: 19px;
+            display: flex; align-items: center; justify-content: center;
+            transition: all 0.2s;
+            position: relative;
+        }
+
+        .ctrl-btn:hover { transform: scale(1.1); }
+        .ctrl-btn:active { transform: scale(0.94); }
+
+        #cam-btn, #mic-btn {
+            background: rgba(79,110,247,0.18);
+            border: 1px solid rgba(79,110,247,0.28);
+        }
+
+        #cam-btn.off, #mic-btn.off {
+            background: rgba(239,68,68,0.18);
+            border-color: rgba(239,68,68,0.3);
+        }
+
+        #share-ctrl-btn {
+            background: rgba(34,197,94,0.15);
+            border: 1px solid rgba(34,197,94,0.25);
+        }
+
+        #end-btn {
+            background: rgba(239,68,68,0.18);
+            border: 1px solid rgba(239,68,68,0.3);
+            color: var(--danger);
+            width: 54px; height: 54px;
+            font-size: 21px;
+        }
+
+        #end-btn:hover { background: var(--danger); color: #fff; }
+
+        .ctrl-label {
+            position: absolute;
+            bottom: -20px;
+            font-size: 10px;
+            color: var(--muted);
+            white-space: nowrap;
+            pointer-events: none;
+        }
+
+        /* ── Toast ── */
+        #toast {
+            position: fixed;
+            top: 72px; left: 50%;
+            transform: translateX(-50%) translateY(-8px);
+            background: rgba(10,10,18,0.95);
+            border: 1px solid var(--border);
+            padding: 9px 18px;
+            border-radius: 10px;
+            font-size: 14px;
+            color: var(--text);
+            opacity: 0;
+            transition: all 0.28s;
+            z-index: 999;
+            pointer-events: none;
+            white-space: nowrap;
+        }
+
+        #toast.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
+    </style>
+</head>
+<body>
+<header>
+    <div class="brand">🎓 Class<span>Stream</span></div>
+
+    <div class="session-info">
+        <div class="dot"></div>
+        <strong id="session-label">Session</strong>
+    </div>
+
+    <div class="header-right">
+        <div class="hand-count" id="hand-count" onclick="scrollToHands()">
+            ✋ <span id="hand-num">0</span> raised
+        </div>
+        <div class="student-count">
+            👥 <span id="student-num">0</span> students
+        </div>
+    </div>
+</header>
+
+<div class="layout">
+    <div class="main-area">
+        <video id="local-video" autoplay playsinline muted></video>
+
+        <div class="local-label">
+            <span class="teacher-badge">TEACHER</span>
+            <span id="teacher-name-label">You</span>
+        </div>
+
+        <div id="share-overlay">
+            <div class="waiting-ring"></div>
+            <div class="waiting-text">Waiting for students…</div>
+            <div class="waiting-sub">Share your room link to invite students</div>
+            <div class="share-btn" onclick="copyShareLink()">🔗 Copy invite link</div>
+        </div>
+    </div>
+
+    <div class="side-panel">
+        <div class="side-header">Students</div>
+        <div id="student-list">
+            <div class="empty-list" id="empty-msg">
+                No students yet.<br/>Share the link to get started.
+            </div>
+        </div>
+        <div class="link-box">
+            <div class="link-label">Invite Link</div>
+            <div class="link-row">
+                <input class="link-input" id="share-url" readonly value="Loading…" />
+                <button class="copy-btn" onclick="copyShareLink()">Copy</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="controls">
+    <button class="ctrl-btn" id="cam-btn" onclick="toggleCamera()" title="Toggle Camera">
+        📷
+        <span class="ctrl-label">Camera</span>
+    </button>
+    <button class="ctrl-btn" id="mic-btn" onclick="toggleMic()" title="Toggle Mic">
+        🎙
+        <span class="ctrl-label">Mic</span>
+    </button>
+    <button class="ctrl-btn" id="share-ctrl-btn" onclick="copyShareLink()" title="Copy Invite Link">
+        🔗
+        <span class="ctrl-label">Invite</span>
+    </button>
+    <button class="ctrl-btn" id="end-btn" onclick="endSession()" title="End Session">
+        📞
+        <span class="ctrl-label">End</span>
+    </button>
+</div>
+
+<div id="toast"></div>
+
+<script>
+// ─── Config ────────────────────────────────────────────────────────────────
+const APP_ID = "2a78ae17625c45779d8ad958fde6d235";
+const token  = null;
+
+// ─── URL Params ────────────────────────────────────────────────────────────
+const params      = new URLSearchParams(window.location.search);
+const roomId      = params.get('room');
+const teacherName = params.get('name') || 'Teacher';
+const sessionName = params.get('session') || 'Live Session';
+
+if (!roomId) window.location = 'index.html';
+
+document.getElementById('session-label').textContent  = sessionName;
+document.getElementById('teacher-name-label').textContent = teacherName;
+
+// Build student join URL
+const studentURL = `${window.location.origin}${window.location.pathname.replace('teacher.html','student.html')}?room=${encodeURIComponent(roomId)}`;
+document.getElementById('share-url').value = studentURL;
+
+// ─── State ─────────────────────────────────────────────────────────────────
+const uid = 'teacher-' + String(Math.floor(Math.random() * 10000));
+let client, channel;
+let localStream;
+let cameraOn = true, micOn = true;
+
+// Map: memberId → { pc: RTCPeerConnection, name: string, handRaised: bool }
+const peers = {};
+
+const servers = {
+    iceServers: [
+        { urls: ['stun:stun1.l.google.com:19302', 'stun:stun2.l.google.com:19302'] }
+    ]
+};
+
+// ─── Toast ─────────────────────────────────────────────────────────────────
+function showToast(msg, duration = 2500) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(t._timer);
+    t._timer = setTimeout(() => t.classList.remove('show'), duration);
+}
+
+// ─── Init ──────────────────────────────────────────────────────────────────
+async function init() {
+    // Get camera/mic
+    try {
+        localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+        document.getElementById('local-video').srcObject = localStream;
+    } catch (err) {
+        showToast(`⚠️ Camera/mic: ${err.message}`, 5000);
+    }
+
+    // Connect RTM
+    try {
+        client  = await AgoraRTM.createInstance(APP_ID);
+        await client.login({ uid, token });
+
+        channel = client.createChannel(roomId);
+        await channel.join();
+
+        channel.on('MemberJoined', handleStudentJoined);
+        channel.on('MemberLeft',   handleStudentLeft);
+        client.on('MessageFromPeer', handleMessage);
+
+        showToast('✅ Session started — share the link!');
+    } catch (err) {
+        showToast(`⚠️ Connection error: ${err.message}`, 5000);
+    }
+}
+
+// ─── Student joins channel ─────────────────────────────────────────────────
+async function handleStudentJoined(memberId) {
+    console.log('Student joined signaling:', memberId);
+    // Teacher sends offer to each student
+    await createPeerConnectionForStudent(memberId);
+    const offer = await peers[memberId].pc.createOffer();
+    await peers[memberId].pc.setLocalDescription(offer);
+    sendMsg(memberId, { type: 'offer', offer });
+}
+
+// ─── Student leaves ────────────────────────────────────────────────────────
+function handleStudentLeft(memberId) {
+    if (peers[memberId]) {
+        peers[memberId].pc.close();
+        delete peers[memberId];
+    }
+    removeStudentFromUI(memberId);
+    updateCounts();
+    showToast('👋 A student has left');
+}
+
+// ─── Messages from students ────────────────────────────────────────────────
+async function handleMessage(message, memberId) {
+    const data = JSON.parse(message.text);
+
+    if (data.type === 'answer') {
+        if (peers[memberId]?.pc && !peers[memberId].pc.currentRemoteDescription) {
+            await peers[memberId].pc.setRemoteDescription(data.answer);
+        }
+    }
+
+    if (data.type === 'candidate') {
+        peers[memberId]?.pc?.addIceCandidate(data.candidate).catch(() => {});
+    }
+
+    if (data.type === 'student-info') {
+        if (peers[memberId]) {
+            peers[memberId].name = data.name || memberId;
+            renderStudentList();
+        } else {
+            // Student hasn't created a peer yet — store name for when they do
+            peers[memberId] = { name: data.name || memberId, handRaised: false, pc: null };
+            renderStudentList();
+        }
+    }
+
+    if (data.type === 'hand-raise') {
+        if (peers[memberId]) {
+            peers[memberId].handRaised = data.raised;
+            renderStudentList();
+            updateCounts();
+            if (data.raised) showToast(`✋ ${peers[memberId].name || 'A student'} raised their hand`);
+        }
+    }
+}
+
+// ─── WebRTC: create one peer connection per student ────────────────────────
+async function createPeerConnectionForStudent(memberId) {
+    const pc = new RTCPeerConnection(servers);
+
+    if (!peers[memberId]) {
+        peers[memberId] = { pc, name: memberId, handRaised: false };
+    } else {
+        peers[memberId].pc = pc;
+    }
+
+    // Send all local tracks to this student
+    if (localStream) {
+        localStream.getTracks().forEach(track => pc.addTrack(track, localStream));
+    }
+
+    pc.onicecandidate = event => {
+        if (event.candidate) {
+            sendMsg(memberId, { type: 'candidate', candidate: event.candidate });
+        }
+    };
+
+    pc.onconnectionstatechange = () => {
+        console.log(`Peer [${memberId}] state:`, pc.connectionState);
+        if (pc.connectionState === 'connected') {
+            updateCounts();
+            renderStudentList();
+            document.getElementById('share-overlay').classList.add('hidden');
+        }
+    };
+}
+
+// ─── Helper: send signaling message ───────────────────────────────────────
+function sendMsg(memberId, data) {
+    client.sendMessageToPeer({ text: JSON.stringify(data) }, memberId).catch(() => {});
+}
+
+// ─── UI: Student List ──────────────────────────────────────────────────────
+function renderStudentList() {
+    const list = document.getElementById('student-list');
+    const emptyMsg = document.getElementById('empty-msg');
+    const studentIds = Object.keys(peers);
+
+    if (studentIds.length === 0) {
+        emptyMsg.style.display = '';
+        list.querySelectorAll('.student-item').forEach(el => el.remove());
+        return;
+    }
+
+    emptyMsg.style.display = 'none';
+
+    // Re-render whole list
+    list.querySelectorAll('.student-item').forEach(el => el.remove());
+
+    studentIds.forEach(memberId => {
+        const p = peers[memberId];
+        const item = document.createElement('div');
+        item.className = 'student-item';
+        item.id = `student-${memberId}`;
+
+        const initial = (p.name || '?')[0].toUpperCase();
+        item.innerHTML = `
+            <div class="student-avatar">${initial}</div>
+            <div class="student-name">${escHtml(p.name || memberId)}</div>
+            <div class="hand-icon ${p.handRaised ? 'raised' : ''}">✋</div>
+        `;
+        list.appendChild(item);
+    });
+}
+
+function removeStudentFromUI(memberId) {
+    const el = document.getElementById(`student-${memberId}`);
+    if (el) el.remove();
+    delete peers[memberId];
+    renderStudentList();
+}
+
+function updateCounts() {
+    const count = Object.keys(peers).length;
+    document.getElementById('student-num').textContent = count;
+
+    const handsUp = Object.values(peers).filter(p => p.handRaised).length;
+    document.getElementById('hand-num').textContent = handsUp;
+    document.getElementById('hand-count').classList.toggle('visible', handsUp > 0);
+}
+
+function scrollToHands() {
+    // Scroll to first hand-raised student in list
+    const firstHand = document.querySelector('.hand-icon.raised');
+    if (firstHand) firstHand.closest('.student-item').scrollIntoView({ behavior: 'smooth' });
+}
+
+function escHtml(str) {
+    return str.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+}
+
+// ─── Controls ──────────────────────────────────────────────────────────────
+function toggleCamera() {
+    const track = localStream?.getTracks().find(t => t.kind === 'video');
+    if (!track) { showToast('⚠️ No camera found'); return; }
+    cameraOn = !cameraOn;
+    track.enabled = cameraOn;
+    const btn = document.getElementById('cam-btn');
+    btn.textContent = cameraOn ? '📷' : '🚫';
+    btn.classList.toggle('off', !cameraOn);
+    showToast(cameraOn ? 'Camera on' : 'Camera off');
+}
+
+function toggleMic() {
+    const track = localStream?.getTracks().find(t => t.kind === 'audio');
+    if (!track) { showToast('⚠️ No microphone found'); return; }
+    micOn = !micOn;
+    track.enabled = micOn;
+    const btn = document.getElementById('mic-btn');
+    btn.textContent = micOn ? '🎙' : '🔇';
+    btn.classList.toggle('off', !micOn);
+    showToast(micOn ? 'Mic on' : 'Mic muted');
+}
+
+async function endSession() {
+    // Notify all students session has ended
+    const studentIds = Object.keys(peers);
+    for (const id of studentIds) {
+        sendMsg(id, { type: 'session-ended' });
+        peers[id].pc?.close();
+    }
+    try { await channel?.leave(); } catch(e) {}
+    try { await client?.logout(); } catch(e) {}
+    localStream?.getTracks().forEach(t => t.stop());
+    window.location = 'index.html';
+}
+
+function copyShareLink() {
+    const url = document.getElementById('share-url').value;
+    navigator.clipboard.writeText(url)
+        .then(() => showToast('🔗 Invite link copied!'))
+        .catch(() => {
+            // Fallback
+            const el = document.getElementById('share-url');
+            el.select();
+            document.execCommand('copy');
+            showToast('🔗 Invite link copied!');
+        });
+}
+
+window.addEventListener('beforeunload', endSession);
+init();
+</script>
+</body>
+</html>

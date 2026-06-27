@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>ClassStream — Session</title>
+    <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
+    <script src="agora-rtm-sdk-1.5.1.js"></script>
+    <style>
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+        :root {
+            --bg: #07090f;
+            --surface: #0f1117;
+            --surface2: #161922;
+            --border: #1e2130;
+            --accent: #4f6ef7;
+            --accent2: #9b6ef7;
+            --green: #22c55e;
+            --text: #e8eaf2;
+            --muted: #5a6480;
+            --danger: #ef4444;
+            --amber: #f59e0b;
+        }
+
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'DM Sans', sans-serif;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        /* ── Header ── */
+        header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 12px 20px;
+            background: rgba(255,255,255,0.025);
+            border-bottom: 1px solid var(--border);
+            flex-shrink: 0;
+            gap: 12px;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-family: 'Syne', sans-serif;
+            font-weight: 800;
+            font-size: 16px;
+            white-space: nowrap;
+        }
+
+        .brand span { color: var(--accent2); }
+
+        .room-info {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 5px 12px;
+            background: rgba(255,255,255,0.04);
+            border: 1px solid var(--border);
+            border-radius: 20px;
+            font-size: 13px;
+            color: var(--muted);
+        }
+
+        .room-info strong { color: var(--text); }
+
+        .dot {
+            width: 7px; height: 7px; border-radius: 50%;
+            background: var(--green);
+            box-shadow: 0 0 6px var(--green);
+            animation: pulse 2s ease-in-out infinite;
+        }
+
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+
+        /* ── Main video area ── */
+        .video-area {
+            flex: 1;
+            position: relative;
+            background: #040508;
+            overflow: hidden;
+        }
+
+        #teacher-video {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            background: #040508;
+        }
+
+        .teacher-label {
+            position: absolute;
+            top: 16px;
+            left: 16px;
+            background: rgba(0,0,0,0.6);
+            backdrop-filter: blur(6px);
+            padding: 5px 12px;
+            border-radius: 20px;
+            font-size: 13px;
+            font-weight: 500;
+            color: rgba(255,255,255,0.9);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .teacher-badge {
+            display: inline-block;
+            padding: 2px 8px;
+            background: linear-gradient(135deg, var(--accent), var(--accent2));
+            border-radius: 10px;
+            font-size: 10px;
+            font-weight: 700;
+            color: #fff;
+            letter-spacing: 0.05em;
+        }
+
+        /* Connecting overlay */
+        #connecting-overlay {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: rgba(7,9,15,0.92);
+            backdrop-filter: blur(6px);
+            gap: 16px;
+            transition: opacity 0.4s;
+        }
+
+        #connecting-overlay.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .ring {
+            width: 60px; height: 60px;
+            border: 2.5px solid var(--border);
+            border-top-color: var(--accent);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        .overlay-title {
+            font-family: 'Syne', sans-serif;
+            font-size: 20px;
+            font-weight: 700;
+        }
+
+        .overlay-sub { font-size: 14px; color: var(--muted); }
+
+        /* Session ended overlay */
+        #ended-overlay {
+            display: none;
+            position: absolute;
+            inset: 0;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            background: rgba(7,9,15,0.95);
+            gap: 18px;
+            text-align: center;
+        }
+
+        #ended-overlay.show { display: flex; }
+
+        .ended-icon { font-size: 52px; }
+        .ended-title { font-family: 'Syne', sans-serif; font-size: 26px; font-weight: 800; }
+        .ended-sub { font-size: 15px; color: var(--muted); }
+
+        .btn-home {
+            margin-top: 8px;
+            padding: 13px 28px;
+            background: var(--accent);
+            border: none;
+            border-radius: 13px;
+            font-family: 'Syne', sans-serif;
+            font-size: 15px;
+            font-weight: 700;
+            color: #fff;
+            cursor: pointer;
+            transition: opacity 0.2s;
+        }
+
+        .btn-home:hover { opacity: 0.85; }
+
+        /* ── Controls ── */
+        #controls {
+            position: absolute;
+            bottom: 24px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 12px 22px;
+            background: rgba(10,10,18,0.85);
+            backdrop-filter: blur(16px);
+            border: 1px solid var(--border);
+            border-radius: 60px;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.6);
+        }
+
+        .ctrl-btn {
+            width: 50px; height: 50px;
+            border: none;
+            border-radius: 50%;
+            cursor: pointer;
+            font-size: 19px;
+            display: flex; align-items: center; justify-content: center;
+            transition: all 0.2s;
+            position: relative;
+        }
+
+        .ctrl-btn:hover { transform: scale(1.1); }
+        .ctrl-btn:active { transform: scale(0.94); }
+
+        #hand-btn {
+            background: rgba(245,158,11,0.15);
+            border: 1px solid rgba(245,158,11,0.25);
+            color: var(--amber);
+            font-size: 22px;
+        }
+
+        #hand-btn.raised {
+            background: rgba(245,158,11,0.3);
+            border-color: rgba(245,158,11,0.5);
+            animation: handPulse 1s ease-in-out infinite alternate;
+        }
+
+        @keyframes handPulse {
+            from { box-shadow: 0 0 0 0 rgba(245,158,11,0.3); }
+            to   { box-shadow: 0 0 0 10px rgba(245,158,11,0); }
+        }
+
+        #leave-btn {
+            background: rgba(239,68,68,0.15);
+            border: 1px solid rgba(239,68,68,0.28);
+            color: var(--danger);
+            width: 54px; height: 54px;
+            font-size: 21px;
+        }
+
+        #leave-btn:hover { background: var(--danger); color: #fff; }
+
+        .ctrl-label {
+            position: absolute;
+            bottom: -20px;
+            font-size: 10px;
+            color: var(--muted);
+            white-space: nowrap;
+            pointer-events: none;
+        }
+
+        /* Student name badge */
+        .my-badge {
+            position: absolute;
+            top: 16px;
+            right: 16px;
+            background: rgba(0,0,0,0.55);
+            backdrop-filter: blur(6px);
+            padding: 5px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            color: rgba(255,255,255,0.75);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .student-dot {
+            width: 6px; height: 6px; border-radius: 50%;
+            background: var(--green);
+        }
+
+        /* ── Toast ── */
+        #toast {
+            position: fixed;
+            top: 72px; left: 50%;
+            transform: translateX(-50%) translateY(-8px);
+            background: rgba(10,10,18,0.95);
+            border: 1px solid var(--border);
+            padding: 9px 18px;
+            border-radius: 10px;
+            font-size: 14px;
+            color: var(--text);
+            opacity: 0;
+            transition: all 0.28s;
+            z-index: 999;
+            pointer-events: none;
+            white-space: nowrap;
+        }
+
+        #toast.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
+    </style>
+</head>
+<body>
+<header>
+    <div class="brand">🎓 Class<span>Stream</span></div>
+
+    <div class="room-info">
+        <div class="dot"></div>
+        Room: <strong id="room-label">—</strong>
+    </div>
+
+    <div style="font-size:13px; color: var(--muted);">
+        🎒 <span id="my-name-header">Student</span>
+    </div>
+</header>
+
+<div class="video-area">
+    <video id="teacher-video" autoplay playsinline></video>
+
+    <div class="teacher-label">
+        <span class="teacher-badge">LIVE</span>
+        <span id="teacher-label-text">Teacher's Stream</span>
+    </div>
+
+    <div class="my-badge">
+        <div class="student-dot"></div>
+        <span id="my-name-badge">You</span>
+    </div>
+
+    <!-- Connecting overlay -->
+    <div id="connecting-overlay">
+        <div class="ring"></div>
+        <div class="overlay-title">Joining session…</div>
+        <div class="overlay-sub" id="connect-status">Connecting to the room</div>
+    </div>
+
+    <!-- Session ended overlay -->
+    <div id="ended-overlay">
+        <div class="ended-icon">🎓</div>
+        <div class="ended-title">Session Ended</div>
+        <div class="ended-sub">The teacher has ended this session.</div>
+        <button class="btn-home" onclick="window.location='index.html'">← Back to Home</button>
+    </div>
+</div>
+
+<!-- Controls -->
+<div id="controls">
+    <button class="ctrl-btn" id="hand-btn" onclick="toggleHand()" title="Raise / Lower Hand">
+        ✋
+        <span class="ctrl-label">Hand</span>
+    </button>
+    <button class="ctrl-btn" id="leave-btn" onclick="leaveSession()" title="Leave">
+        📞
+        <span class="ctrl-label">Leave</span>
+    </button>
+</div>
+
+<div id="toast"></div>
+
+<script>
+// ─── Config ────────────────────────────────────────────────────────────────
+const APP_ID = "2a78ae17625c45779d8ad958fde6d235";
+const token  = null;
+
+// ─── Params ────────────────────────────────────────────────────────────────
+const params      = new URLSearchParams(window.location.search);
+const roomId      = params.get('room');
+const studentName = params.get('name') || 'Student';
+
+if (!roomId) window.location = 'index.html';
+
+document.getElementById('room-label').textContent       = roomId;
+document.getElementById('my-name-header').textContent   = studentName;
+document.getElementById('my-name-badge').textContent    = studentName;
+
+// ─── State ─────────────────────────────────────────────────────────────────
+const uid = 'student-' + String(Math.floor(Math.random() * 100000));
+let client, channel;
+let peerConnection;
+let handRaised = false;
+
+const servers = {
+    iceServers: [
+        { urls: ['stun:stun1.l.google.com:19302', 'stun:stun2.l.google.com:19302'] }
+    ]
+};
+
+// ─── Toast ─────────────────────────────────────────────────────────────────
+function showToast(msg, duration = 2500) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(t._timer);
+    t._timer = setTimeout(() => t.classList.remove('show'), duration);
+}
+
+function setStatus(msg) {
+    document.getElementById('connect-status').textContent = msg;
+}
+
+// ─── Init ──────────────────────────────────────────────────────────────────
+async function init() {
+    setStatus('Connecting to signaling server…');
+
+    try {
+        client  = await AgoraRTM.createInstance(APP_ID);
+        await client.login({ uid, token });
+
+        channel = client.createChannel(roomId);
+        await channel.join();
+
+        client.on('MessageFromPeer', handleMessage);
+
+        setStatus('Waiting for teacher stream…');
+
+        // Tell the teacher our name
+        // We need to find the teacher's uid — we'll announce ourselves to all channel members
+        // and the teacher will pick it up when they receive our WebRTC signaling
+        showToast('✅ Joined — waiting for teacher…');
+
+    } catch (err) {
+        showToast(`⚠️ ${err.message}`, 6000);
+        setStatus('Connection failed');
+    }
+}
+
+// ─── Messages from teacher ─────────────────────────────────────────────────
+async function handleMessage(message, memberId) {
+    const data = JSON.parse(message.text);
+
+    if (data.type === 'offer') {
+        // Teacher is sending us an offer — we are a student receiver
+        await handleOffer(memberId, data.offer);
+    }
+
+    if (data.type === 'candidate') {
+        peerConnection?.addIceCandidate(data.candidate).catch(() => {});
+    }
+
+    if (data.type === 'session-ended') {
+        document.getElementById('ended-overlay').classList.add('show');
+        document.getElementById('controls').style.display = 'none';
+    }
+}
+
+// ─── WebRTC: receive offer from teacher ────────────────────────────────────
+async function handleOffer(teacherId, offer) {
+    // Close any existing connection
+    peerConnection?.close();
+
+    peerConnection = new RTCPeerConnection(servers);
+
+    const remoteStream = new MediaStream();
+    const video = document.getElementById('teacher-video');
+    video.srcObject = remoteStream;
+
+    peerConnection.ontrack = event => {
+        event.streams[0].getTracks().forEach(track => remoteStream.addTrack(track));
+    };
+
+    peerConnection.onicecandidate = event => {
+        if (event.candidate) {
+            sendMsg(teacherId, { type: 'candidate', candidate: event.candidate });
+        }
+    };
+
+    peerConnection.onconnectionstatechange = () => {
+        console.log('Connection state:', peerConnection.connectionState);
+        if (peerConnection.connectionState === 'connected') {
+            document.getElementById('connecting-overlay').classList.add('hidden');
+            showToast('🎓 Session connected!');
+            // Send our name to the teacher
+            sendMsg(teacherId, { type: 'student-info', name: studentName });
+        }
+        if (peerConnection.connectionState === 'failed') {
+            showToast('⚠️ Connection lost — refresh to reconnect', 5000);
+        }
+    };
+
+    await peerConnection.setRemoteDescription(offer);
+    const answer = await peerConnection.createAnswer();
+    await peerConnection.setLocalDescription(answer);
+    sendMsg(teacherId, { type: 'answer', answer });
+
+    // Store teacher id for hand raise
+    window._teacherId = teacherId;
+}
+
+// ─── Hand raise ────────────────────────────────────────────────────────────
+function toggleHand() {
+    handRaised = !handRaised;
+    const btn = document.getElementById('hand-btn');
+    btn.classList.toggle('raised', handRaised);
+    btn.title = handRaised ? 'Lower Hand' : 'Raise Hand';
+
+    if (window._teacherId) {
+        sendMsg(window._teacherId, { type: 'hand-raise', raised: handRaised, name: studentName });
+    }
+
+    showToast(handRaised ? '✋ Hand raised — teacher notified' : '👇 Hand lowered');
+}
+
+// ─── Leave ─────────────────────────────────────────────────────────────────
+async function leaveSession() {
+    if (window._teacherId && handRaised) {
+        sendMsg(window._teacherId, { type: 'hand-raise', raised: false, name: studentName });
+    }
+    peerConnection?.close();
+    try { await channel?.leave(); } catch(e) {}
+    try { await client?.logout(); } catch(e) {}
+    window.location = 'index.html';
+}
+
+// ─── Helper ────────────────────────────────────────────────────────────────
+function sendMsg(memberId, data) {
+    client.sendMessageToPeer({ text: JSON.stringify(data) }, memberId).catch(() => {});
+}
+
+window.addEventListener('beforeunload', leaveSession);
+init();
+</script>
+</body>
+</html>
